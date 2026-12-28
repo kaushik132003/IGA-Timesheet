@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IGA weekly timesheet</title>
+<meta name="claude:search" content="A weekly work timesheet for IGA shifts. Enter start and finish times for each day to get hours, gross pay and estimated Australian take-home pay, then copy the week to send to whoever handles payroll. Each new week starts blank.">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);--bg:#f3f6f4;--card:#fff;--ink:#14231c;--mute:#54665d;--line:#cfdbd4;--brand:#c4122f;--on:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101714;--card:#19231e;--ink:#e8f0eb;--mute:#9fb1a7;--line:#32433a;--brand:#ff6b7d;--on:#210509;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101714;--card:#19231e;--ink:#e8f0eb;--mute:#9fb1a7;--line:#32433a;--brand:#ff6b7d;--on:#210509;color-scheme:dark}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:16px}
+h1{margin:0 0 12px;font-size:26px;border-bottom:4px solid var(--brand);padding-bottom:8px}
+h2{font-size:17px;margin:20px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+label{display:block;font-size:13px;color:var(--mute)}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px;width:100%}
+input[type=checkbox]{width:auto}
+button{cursor:pointer;width:auto;padding:8px 14px}
+#wa{display:block;text-align:center;padding:12px;border-radius:6px;background:var(--brand);color:var(--on);font-weight:700;text-decoration:none}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:16px 0 8px}
+.bar strong{flex:1;text-align:center}
+.day{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px}
+.top{display:flex;justify-content:space-between;gap:8px;font-weight:600;margin-bottom:6px}
+.top span:last-child{font-variant-numeric:tabular-nums}
+dl{display:grid;grid-template-columns:1fr auto;gap:4px 12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;font-variant-numeric:tabular-nums}
+dd{margin:0;text-align:right}.net{font-size:22px;font-weight:700}
+textarea{min-height:220px;margin-top:8px;font-size:13px}
+p.note{font-size:13px;color:var(--mute)}
+@media print{button,textarea,.bar button,p.note{display:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>IGA weekly timesheet</h1>
+<div class="grid">
+<label>Your name<input id="name"></label>
+<label>Store<input id="store" placeholder="IGA location"></label>
+<label>Tax-free threshold claimed at IGA?<select id="tft"><option value="n">No (second job)</option><option value="y">Yes</option></select></label>
+</div>
+<h2>Hourly pay rates ($)</h2>
+<div class="grid">
+<label>Weekday (ordinary)<input id="rwd" type="number" step="0.01" min="0" value="27.81"></label>
+<label>Weekday evening, after 6 pm<input id="reve" type="number" step="0.01" min="0" value="34.76"></label>
+<label>Saturday<input id="rsat" type="number" step="0.01" min="0" value="34.76"></label>
+<label>Sunday<input id="rsun" type="number" step="0.01" min="0" value="41.72"></label>
+<label>Public holiday<input id="rph" type="number" step="0.01" min="0" value="62.57"></label>
+</div>
+<div class="bar"><button id="prev">Previous</button><strong id="week"></strong><button id="next">Next</button><button id="now">This week</button></div>
+<div id="days"></div>
+<h2>Week total</h2>
+<dl><dt>Hours worked</dt><dd id="h"></dd><dt>Gross pay</dt><dd id="g"></dd><dt>Estimated tax withheld</dt><dd id="t"></dd><dt class="net">Expected take-home</dt><dd class="net" id="n"></dd></dl>
+<h2>Send to admin</h2>
+<label>Admin’s WhatsApp number (optional)<input id="phone" type="tel" placeholder="04xx xxx xxx"></label>
+<p><a id="wa" target="_blank" rel="noopener">Send on WhatsApp</a></p>
+<button id="copy">Copy message</button> <span id="msg" role="status"></span>
+<textarea id="out" readonly aria-label="Timesheet text"></textarea>
+<p class="note">Change any rate to match your own payslip. Tick public holidays yourself. Overtime, allowances, junior rates, study loan repayments and super are not included. Your payslip is the final figure. Entries are saved only in this browser.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const R={wd:'Ordinary',eve:'Evening',sat:'Saturday',sun:'Sunday',ph:'Public holiday'};
+const mem={};
+const load=k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):mem[k]||{}}catch(e){return mem[k]||{}}};
+const save=(k,v)=>{mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const monday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12);x.setDate(x.getDate()-(x.getDay()+6)%7);return x};
+const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const key=d=>'iga:'+d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+const fmt=d=>d.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const money=v=>'$'+v.toFixed(2);
+let today=monday(new Date()),wk=today,data={},summary=[];
+const fields=['name','store','tft','rwd','reve','rsat','rsun','rph','phone'];
+const set=load('iga:settings');
+fields.forEach(f=>{if(set[f]!==undefined)$(f).value=set[f];$(f).addEventListener('input',()=>{save('iga:settings',Object.fromEntries(fields.map(i=>[i,$(i).value])));calc()})});
+
+function render(){
+ data=load(key(wk));
+ $('week').textContent=fmt(wk)+' to '+fmt(add(wk,6));
+ $('days').innerHTML='';
+ for(let i=0;i<7;i++){
+  const el=document.createElement('div');el.className='day';
+  el.innerHTML=`<div class="top"><span>${fmt(add(wk,i))}</span><span id="d${i}"></span></div><div class="grid">
+<label>Start<input type="time" data-f="s"></label><label>Finish<input type="time" data-f="e"></label>
+<label>Public holiday<br><input type="checkbox" data-f="ph"></label></div>`;
+  el.querySelectorAll('input').forEach(inp=>{
+   const f=inp.dataset.f,r=data[i]||{};
+   if(f==='ph')inp.checked=!!r.ph;else inp.value=r[f]||'';
+   inp.addEventListener('input',()=>{(data[i]=data[i]||{})[f]=f==='ph'?inp.checked:inp.value;save(key(wk),data);calc()});
+  });
+  $('days').appendChild(el);
+ }
+ calc();
+}
+function calc(){
+ const tot={wd:0,eve:0,sat:0,sun:0,ph:0},rate=k=>+$('r'+k).value||0;
+ let hours=0,gross=0;summary=[];
+ for(let i=0;i<7;i++){
+  const r=data[i]||{};let h=0,pay=0;
+  if(r.s&&r.e){
+   const mins=t=>+t.slice(0,2)*60+ +t.slice(3);
+   const s=mins(r.s);let e=mins(r.e);if(e<=s)e+=1440;
+   const paid=e-s;
+   h=paid/60;
+   const part={};
+   if(r.ph)part.ph=h;
+   else if(i===5)part.sat=h;
+   else if(i===6)part.sun=h;
+   else{const late=Math.min(Math.max(e-Math.max(s,1080),0),paid);part.wd=(paid-late)/60;part.eve=late/60}
+   for(const k in part){tot[k]+=part[k];pay+=part[k]*rate(k)}
+   pay=Math.round(pay*100)/100;
+   const tags=[];
+   if(r.ph)tags.push('⭐ *PUBLIC HOLIDAY*');
+   if(i>4)tags.push('📅 *WEEKEND*');
+   if(part.eve)tags.push(`🌙 *EVENING* (${part.eve.toFixed(2)} h after 6 pm)`);
+   const t12=t=>`${+t.slice(0,2)%12||12}:${t.slice(3)} ${+t.slice(0,2)<12?'am':'pm'}`;
+   summary.push(`*${fmt(add(wk,i))}*\n${t12(r.s)} to ${t12(r.e)} = ${h.toFixed(2)} h${tags.length?'\n'+tags.join('\n'):''}`);
+  }
+  hours+=h;gross+=pay;
+  $('d'+i).textContent=h?h.toFixed(2)+' h, '+money(pay):'';
+ }
+ // ATO Schedule 1 weekly coefficients, from 1 July 2026: [below, a, b]
+ const T=$('tft').value==='y'
+  ?[[362,0,0],[538,.15,54.3462],[673,.25,108.2135],[721,.17,54.3473],[865,.179,60.8377],[1282,.3227,185.1935],[2596,.32,181.7319],[3653,.39,363.4627],[1e9,.47,655.7704]]
+  :[[188,.15,.15],[371,.2084,11.0185],[515,.179,.1066],[932,.3227,74.1674],[2246,.32,71.6508],[3303,.39,228.8816],[1e9,.47,493.1893]];
+ const x=Math.floor(gross)+.99,row=T.find(q=>x<q[0]);
+ const tax=gross?Math.max(0,Math.round(row[1]*x-row[2])):0;
+ $('h').textContent=hours.toFixed(2);$('g').textContent=money(gross);$('t').textContent=money(tax);$('n').textContent=money(gross-tax);
+ const extra=['eve','sat','sun','ph'].filter(k=>tot[k]).map(k=>`${R[k]}: ${tot[k].toFixed(2)} h`);
+ $('out').value=["Hi ma'am,",'',`Here are my hours${$('store').value?' at IGA '+$('store').value:' at IGA'} for ${$('week').textContent}.`,'',summary.length?summary.join('\n\n'):'No shifts entered','',...extra,`*TOTAL HOURS: ${hours.toFixed(2)}*`,'','Thank you',$('name').value].join('\n').trim();
+ let num=$('phone').value.replace(/\D/g,'');if(num[0]==='0')num='61'+num.slice(1);
+ if(summary.length)$('wa').href='https://wa.me/'+num+'?text='+encodeURIComponent($('out').value);else $('wa').removeAttribute('href');
+ $('msg').textContent='';
+}
+$('prev').onclick=()=>{wk=add(wk,-7);render()};
+$('next').onclick=()=>{wk=add(wk,7);render()};
+$('now').onclick=()=>{wk=today=monday(new Date());render()};
+document.addEventListener('visibilitychange',()=>{const t=monday(new Date());if(!document.hidden&&key(t)!==key(today)){wk=today=t;render()}});
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('out').value);$('msg').textContent='Copied. Paste it into a message to your admin.'}
+ catch(e){$('out').select();$('msg').textContent='Text selected. Copy it from the box below.'}
+};
+render();
+</script>
+</body>
+</html>
