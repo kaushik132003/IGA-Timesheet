@@ -114,7 +114,7 @@ function calc(){
    if(i>4)tags.push('📅 *WEEKEND*');
    if(part.eve)tags.push(`🌙 *EVENING* (${part.eve.toFixed(2)} h after 6 pm)`);
    const t12=t=>`${+t.slice(0,2)%12||12}:${t.slice(3)} ${+t.slice(0,2)<12?'am':'pm'}`;
-   summary.push(`*${fmt(add(wk,i))}*\n${t12(r.s)} to ${t12(r.e)} = ${h.toFixed(2)} h${tags.length?'\n'+tags.join('\n'):''}`);
+   summary.push(`${add(wk,i).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'})}, ${t12(r.s)} to ${t12(r.e)}, ${h.toFixed(2)} h`);
   }
   hours+=h;gross+=pay;
   $('d'+i).textContent=h?h.toFixed(2)+' h, '+money(pay):'';
@@ -127,7 +127,7 @@ function calc(){
  const tax=gross?Math.max(0,Math.round(row[1]*x-row[2])):0;
  $('h').textContent=hours.toFixed(2);$('g').textContent=money(gross);$('t').textContent=money(tax);$('n').textContent=money(gross-tax);
  const extra=['eve','sat','sun','ph'].filter(k=>tot[k]).map(k=>`${R[k]}: ${tot[k].toFixed(2)} h`);
- $('out').value=["Hi ma'am,",'',`Here are my hours${$('store').value?' at IGA '+$('store').value:' at IGA'} for ${$('week').textContent}.`,'',summary.length?summary.join('\n\n'):'No shifts entered','',...extra,`*TOTAL HOURS: ${hours.toFixed(2)}*`,'','Thank you',$('name').value].join('\n').trim();
+ $('out').value=["Hi ma'am,",'',`Here are my hours${$('store').value?' at IGA '+$('store').value:' at IGA'} for ${$('week').textContent}.`,'',summary.length?summary.join('\n'):'No shifts entered','',`*TOTAL HOURS: ${hours.toFixed(2)}*`,'','Thank you',$('name').value].join('\n').trim();
  let num=$('phone').value.replace(/\D/g,'');if(num[0]==='0')num='61'+num.slice(1);
  if(summary.length)$('wa').href='https://wa.me/'+num+'?text='+encodeURIComponent($('out').value);else $('wa').removeAttribute('href');
  $('msg').textContent='';
