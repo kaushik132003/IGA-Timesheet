@@ -39,15 +39,8 @@ p.note{font-size:13px;color:var(--mute)}
 <label>Store<input id="store" placeholder="IGA location"></label>
 <label>Tax-free threshold claimed at IGA?<select id="tft"><option value="n">No (second job)</option><option value="y">Yes</option></select></label>
 </div>
-<h2>Hourly pay rates ($)</h2>
-<div class="grid">
-<label>Weekday (ordinary)<input id="rwd" type="number" step="0.01" min="0" value="27.81"></label>
-<label>Weekday evening, after 6 pm<input id="reve" type="number" step="0.01" min="0" value="34.76"></label>
-<label>Saturday<input id="rsat" type="number" step="0.01" min="0" value="34.76"></label>
-<label>Sunday<input id="rsun" type="number" step="0.01" min="0" value="41.72"></label>
-<label>Public holiday<input id="rph" type="number" step="0.01" min="0" value="62.57"></label>
-</div>
 <div class="bar"><button id="prev">Previous</button><strong id="week"></strong><button id="next">Next</button><button id="now">This week</button></div>
+<p class="note" id="saved" role="status">Entries save automatically as you type.</p>
 <div id="days"></div>
 <h2>Week total</h2>
 <dl><dt>Hours worked</dt><dd id="h"></dd><dt>Gross pay</dt><dd id="g"></dd><dt>Estimated tax withheld</dt><dd id="t"></dd><dt class="net">Expected take-home</dt><dd class="net" id="n"></dd></dl>
@@ -56,21 +49,28 @@ p.note{font-size:13px;color:var(--mute)}
 <p><a id="wa" target="_blank" rel="noopener">Send on WhatsApp</a></p>
 <button id="copy">Copy message</button> <span id="msg" role="status"></span>
 <textarea id="out" readonly aria-label="Timesheet text"></textarea>
-<p class="note">Change any rate to match your own payslip. Tick public holidays yourself. Overtime, allowances, junior rates, study loan repayments and super are not included. Your payslip is the final figure. Entries are saved only in this browser.</p>
+<p class="note"> Tick public holidays yourself. Overtime, allowances, junior rates, study loan repayments and super are not included. Your payslip is the final figure. Entries are saved only in this browser.</p>
+<h2>Google Sheet</h2>
+<label>Your Apps Script web app link<input id="url" type="url"></label>
+<button id="gs">Save week to Google Sheet</button> <span id="gmsg" role="status"></span>
+<h2>Backup</h2>
+<button id="bk">Copy backup</button>
+<label>To restore, paste a backup here<input id="rs"></label>
+<button id="go">Restore</button> <span id="bmsg" role="status"></span>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const R={wd:'Ordinary',eve:'Evening',sat:'Saturday',sun:'Sunday',ph:'Public holiday'};
 const mem={};
 const load=k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):mem[k]||{}}catch(e){return mem[k]||{}}};
-const save=(k,v)=>{mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const save=(k,v)=>{mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v));$('saved').textContent='✓ Saved on this device'}catch(e){$('saved').textContent='⚠ Not saved. Turn off private browsing, and send your hours before closing.'}};
 const monday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12);x.setDate(x.getDate()-(x.getDay()+6)%7);return x};
 const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const key=d=>'iga:'+d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
 const fmt=d=>d.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const money=v=>'$'+v.toFixed(2);
 let today=monday(new Date()),wk=today,data={},summary=[];
-const fields=['name','store','tft','rwd','reve','rsat','rsun','rph','phone'];
+const fields=['name','store','tft','phone','url'];
 const set=load('iga:settings');
 fields.forEach(f=>{if(set[f]!==undefined)$(f).value=set[f];$(f).addEventListener('input',()=>{save('iga:settings',Object.fromEntries(fields.map(i=>[i,$(i).value])));calc()})});
 
@@ -86,14 +86,14 @@ function render(){
   el.querySelectorAll('input').forEach(inp=>{
    const f=inp.dataset.f,r=data[i]||{};
    if(f==='ph')inp.checked=!!r.ph;else inp.value=r[f]||'';
-   inp.addEventListener('input',()=>{(data[i]=data[i]||{})[f]=f==='ph'?inp.checked:inp.value;save(key(wk),data);calc()});
+   ['input','change'].forEach(ev=>inp.addEventListener(ev,()=>{(data[i]=data[i]||{})[f]=f==='ph'?inp.checked:inp.value;save(key(wk),data);calc()}));
   });
   $('days').appendChild(el);
  }
  calc();
 }
 function calc(){
- const tot={wd:0,eve:0,sat:0,sun:0,ph:0},rate=k=>+$('r'+k).value||0;
+ const tot={wd:0,eve:0,sat:0,sun:0,ph:0},rate=k=>({wd:27.81,eve:34.76,sat:34.76,sun:41.72,ph:62.57})[k];
  let hours=0,gross=0;summary=[];
  for(let i=0;i<7;i++){
   const r=data[i]||{};let h=0,pay=0;
@@ -140,6 +140,28 @@ $('copy').onclick=async()=>{
  try{await navigator.clipboard.writeText($('out').value);$('msg').textContent='Copied. Paste it into a message to your admin.'}
  catch(e){$('out').select();$('msg').textContent='Text selected. Copy it from the box below.'}
 };
+try{navigator.storage.persist().catch(()=>{})}catch(e){}
+$('bk').onclick=async()=>{
+ const all={};try{for(const k of Object.keys(localStorage))if(k.startsWith('iga:'))all[k]=load(k)}catch(e){}
+ const text=JSON.stringify(all);
+ try{await navigator.clipboard.writeText(text);$('bmsg').textContent='Backup copied. Paste it somewhere safe.'}
+ catch(e){$('rs').value=text;$('rs').select();$('bmsg').textContent='Copy the selected text and keep it somewhere safe.'}
+};
+$('go').onclick=()=>{
+ try{const all=JSON.parse($('rs').value);for(const k in all)if(k.startsWith('iga:'))localStorage.setItem(k,JSON.stringify(all[k]));location.reload()}
+ catch(e){$('bmsg').textContent='That backup could not be read. Paste the whole text.'}
+};
+const toSheet=async()=>{
+ const u=$('url').value.trim();
+ if(!u){$('gmsg').textContent='Paste your web app link first.';return}
+ if(!summary.length){$('gmsg').textContent='No shifts to save.';return}
+ $('gmsg').textContent='Saving…';
+ try{const r=await fetch(u,{method:'POST',keepalive:true,body:JSON.stringify({week:key(wk),hours:$('h').textContent,text:$('out').value})});
+ $('gmsg').textContent=(await r.text())==='ok'?'✓ Saved to your Sheet':'Not confirmed. Check your Sheet.'}
+ catch(e){$('gmsg').textContent='Not confirmed. Check your connection and your Sheet.'}
+};
+$('gs').onclick=toSheet;
+$('wa').addEventListener('click',()=>{if($('url').value&&summary.length)toSheet()});
 render();
 </script>
 </body>
